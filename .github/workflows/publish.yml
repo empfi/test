@@ -1,0 +1,57 @@
+name: Publish to LuaProtect
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: luaprotect-abc96968-17eb-4571-af1a-4fc7fa2bb6f2
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Insert your build steps here if the script is bundled by CI.
+      - name: Upload Lua bundle
+        id: bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: luaprotect-${{ github.run_attempt }}
+          path: "dist/main.lua"
+          archive: true
+          if-no-files-found: error
+          retention-days: 1
+      - name: Publish and wait for LuaProtect
+        shell: bash
+        env:
+          ARTIFACT: ${{ steps.bundle.outputs.artifact-id }}
+          TARGET: abc96968-17eb-4571-af1a-4fc7fa2bb6f2
+        run: |
+          set -euo pipefail
+          previous=""
+          for i in {1..150}; do
+            token=$(curl -fsS --max-time 15 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=luaprotect%3A$TARGET" | jq -er .value)
+            echo "::add-mask::$token"
+            result=$(curl -sS --max-time 90 --retry 2 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data "$(jq -nc --arg artifactId "$ARTIFACT" '{artifactId:$artifactId}')" "https://api.luaprotect.dev/api/public/github/$TARGET")
+            state=$(jq -r '.state // "failed"' <<< "$result")
+            if [[ "$state" != "$previous" ]]; then
+              jq -r '.state, (.message // .error // empty)' <<< "$result"
+              previous=$state
+            fi
+            case "$state" in
+              published) echo "Live version $(jq -r .version <<< "$result")"; exit 0 ;;
+              starting|approval_required|building) sleep 10 ;;
+              *) exit 1 ;;
+            esac
+          done
+          echo "Timed out waiting for publication"
+          exit 1
