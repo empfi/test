@@ -1,5 +1,7 @@
 name: Publish to LuaProtect
 on:
+  push:
+    branches: ["main"]
   workflow_dispatch: {}
 
 permissions:
@@ -7,7 +9,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: luaprotect-2404f2a3-6055-412c-9d5a-420fc8b591ff
+  group: luaprotect-b2c9c54e-2466-40a4-87e1-5f21fd2e3335
   cancel-in-progress: false
 
 jobs:
@@ -32,7 +34,7 @@ jobs:
         shell: bash
         env:
           ARTIFACT: ${{ steps.bundle.outputs.artifact-id }}
-          TARGET: 2404f2a3-6055-412c-9d5a-420fc8b591ff
+          TARGET: b2c9c54e-2466-40a4-87e1-5f21fd2e3335
         run: |
           set -euo pipefail
           previous=""
